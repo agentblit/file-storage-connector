@@ -68,33 +68,23 @@ pnpm dev
 | `AWS_S3_ENDPOINT` | Optional custom endpoint (MinIO, etc.) |
 | `AWS_S3_FORCE_PATH_STYLE` | Optional `true` for path-style S3 |
 
-## Build and push
-
-```bash
-docker build --platform linux/amd64 -t registry.agentblit.com/file-storage-connector:latest .
-docker push registry.agentblit.com/file-storage-connector:latest
-```
-
 ## Production deploy
 
-Same flow as appointment-connector. Manifests live in `infra/prod/internal/tools/`.
+Runs in every region (India, US, Singapore) at `https://file-storage-connector.<region>.agentblit.com`
+(app + Postgres), from `infra/regions/base/connectors/file-storage-connector.yaml`. Secrets go in
+`infra/regions/<region>/connectors/file-storage-connector-secret.yaml` (copy
+`infra/regions/base/connectors/file-storage-connector-secret.example.yaml`); "Login with Agentblit" uses
+that region's console, which has its own OAuth client for `file-storage-connector`.
+
+The image is pinned to a git commit tag:
 
 ```bash
-# 1. Secrets (once)
-cp infra/prod/internal/tools/file-storage-connector-secret.example.yaml \
-   infra/prod/internal/tools/file-storage-connector-secret.yaml
-# fill BETTER_AUTH_SECRET, POSTGRES_PASSWORD, DATABASE_URL, AWS_*
-
-kubectl apply -f infra/prod/internal/tools/file-storage-connector-secret.yaml
-kubectl apply -f infra/prod/internal/tools/file-storage-connector.yaml
-
-# 2. Image
 cd file-storage-connector
-docker build --platform linux/amd64 -t registry.agentblit.com/file-storage-connector:latest .
-docker push registry.agentblit.com/file-storage-connector:latest
-kubectl rollout restart deployment/file-storage-connector -n internal
-kubectl rollout status deployment/file-storage-connector -n internal
+tag=$(git rev-parse --short HEAD)
+docker build --platform linux/amd64 -t registry.agentblit.com/file-storage-connector:$tag .
+docker push registry.agentblit.com/file-storage-connector:$tag
+# set the tag in infra/regions/base/connectors/file-storage-connector.yaml, then from infra/:
+for r in in us sg; do ./regions/apply.sh $r; done
 ```
 
-Public URL: `https://file-storage-connector.agentblit.com`  
-Health: `https://file-storage-connector.agentblit.com/api/health`
+Health: `https://file-storage-connector.in.agentblit.com/api/health` (likewise `.us.` and `.sg.`).
